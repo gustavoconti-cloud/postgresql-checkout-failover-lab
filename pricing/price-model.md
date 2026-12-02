@@ -10,12 +10,12 @@ Prices were retrieved on November 24, 2026. The database rows in `prices.csv` co
 | Total before Aurora I/O | $335.40 | $382.60 |
 
 | Hypothetical monthly Aurora I/Os | RDS | Aurora | Monthly premium |
-|---|---:|---:|---:|
+|---:|---:|---:|---:|
 | 1 million | $335.40 | $382.80 | $47.40 |
 | 10 million | $335.40 | $384.60 | $49.20 |
 | 100 million | $335.40 | $402.60 | $67.20 |
 
-The RDS compute and storage rates each include the standby. Aurora bills each member for compute and the cluster once for the shared volume. The Aurora base is $47.20 higher. Solving for equal costs yields -236 million monthly I/Os, outside the feasible range in this scenario. A different instance family, storage footprint, discount or read workload needs its own calculation.
+The RDS compute and storage rates each include the standby. Aurora bills each member for compute and the cluster once for the shared volume. The Aurora base is $47.20 higher. Solving for equal costs yields −236 million monthly I/Os, outside the feasible range in this scenario. A different instance family, storage footprint, discount or read workload needs its own calculation.
 
 These database totals assume included backup capacity. They exclude excess backup or retained snapshots, optional observability, data transfer, application infrastructure, discounts, credits, support and tax. The test runner, public IPv4 address, temporary managed secrets and evidence bucket are experiment expenses. Cross-AZ client/database traffic can change the production bill. The synthetic client provides no defensible production I/O forecast. For an existing Aurora Standard cluster, collect the cluster-volume billed read/write operation counts across the month and compare against the bill.
 
