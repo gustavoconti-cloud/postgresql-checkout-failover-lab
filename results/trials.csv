@@ -1,0 +1,7 @@
+"service","trial","engine_version","db_class","evaluated_gap_s","target_s","timing_status","integrity_status","ack_present","ack_absent_at_verification","ack_unknown","blocked_present","blocked_absent_at_verification","blocked_unknown","unknown_present","unknown_absent_at_verification","unknown_unknown"
+"RDS","rds-01","16.15","db.r6g.large","17.426","45","Met","Pass","404","0","0","0","9","0","0","1","0"
+"RDS","rds-02","16.15","db.r6g.large","17.463","45","Met","Pass","404","0","0","0","7","0","0","1","0"
+"RDS","rds-03","16.15","db.r6g.large","16.468","45","Met","Pass","405","0","0","0","8","0","0","1","0"
+"Aurora","aurora-01","16.15","db.r6g.large","2.325","45","Met","Pass","419","0","0","0","0","0","0","1","0"
+"Aurora","aurora-02","16.15","db.r6g.large","2.534","45","Met","Pass","419","0","0","0","0","0","0","1","0"
+"Aurora","aurora-03","16.15","db.r6g.large","2.477","45","Met","Pass","419","0","0","0","0","0","0","1","0"
