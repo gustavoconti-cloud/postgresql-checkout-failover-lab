@@ -1,0 +1,420 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Temporary PostgreSQL 16 failover comparison with an SSM-managed client",
+  "Parameters": {
+    "AvailabilityZoneA": {
+      "Type": "AWS::EC2::AvailabilityZone::Name",
+      "Description": "AZ for the runner and initial Aurora writer"
+    },
+    "AvailabilityZoneB": {
+      "Type": "AWS::EC2::AvailabilityZone::Name",
+      "Description": "Distinct AZ for the initial Aurora reader"
+    },
+    "RdsEngineVersion": {
+      "Type": "String",
+      "AllowedPattern": "^16[.][0-9]+([.][0-9]+)?$",
+      "Description": "Exact available RDS for PostgreSQL 16 engine version"
+    },
+    "AuroraEngineVersion": {
+      "Type": "String",
+      "AllowedPattern": "^16[.][0-9]+([.][0-9]+)?$",
+      "Description": "Exact available Aurora PostgreSQL 16 engine version"
+    },
+    "DatabaseInstanceClass": {
+      "Type": "String",
+      "Default": "db.r6g.large"
+    },
+    "RunnerInstanceType": {
+      "Type": "String",
+      "Default": "t3.small"
+    },
+    "RunnerAmiId": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^(ami-[a-f0-9]+)?$",
+      "Description": "Pin an Amazon Linux 2023 x86_64 AMI or use the public SSM parameter"
+    },
+    "RunnerAmiParameter": {
+      "Type": "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>",
+      "Default": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+    },
+    "VpcCidr": { "Type": "String", "Default": "10.91.0.0/16" },
+    "RunnerSubnetCidr": { "Type": "String", "Default": "10.91.0.0/24" },
+    "DatabaseSubnetACidr": { "Type": "String", "Default": "10.91.1.0/24" },
+    "DatabaseSubnetBCidr": { "Type": "String", "Default": "10.91.2.0/24" }
+  },
+  "Rules": {
+    "DistinctAvailabilityZones": {
+      "Assertions": [
+        {
+          "Assert": { "Fn::Not": [{ "Fn::Equals": [{ "Ref": "AvailabilityZoneA" }, { "Ref": "AvailabilityZoneB" }] }] },
+          "AssertDescription": "The database subnets must use two distinct availability zones."
+        }
+      ]
+    }
+  },
+  "Conditions": {
+    "UsePublicAmiParameter": { "Fn::Equals": [{ "Ref": "RunnerAmiId" }, ""] }
+  },
+  "Resources": {
+    "LabVpc": {
+      "Type": "AWS::EC2::VPC",
+      "Properties": {
+        "CidrBlock": { "Ref": "VpcCidr" },
+        "EnableDnsHostnames": true,
+        "EnableDnsSupport": true,
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "InternetGateway": {
+      "Type": "AWS::EC2::InternetGateway",
+      "Properties": { "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }] }
+    },
+    "InternetGatewayAttachment": {
+      "Type": "AWS::EC2::VPCGatewayAttachment",
+      "Properties": {
+        "VpcId": { "Ref": "LabVpc" },
+        "InternetGatewayId": { "Ref": "InternetGateway" }
+      }
+    },
+    "RunnerSubnet": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": {
+        "AvailabilityZone": { "Ref": "AvailabilityZoneA" },
+        "CidrBlock": { "Ref": "RunnerSubnetCidr" },
+        "MapPublicIpOnLaunch": false,
+        "VpcId": { "Ref": "LabVpc" },
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "PublicRouteTable": {
+      "Type": "AWS::EC2::RouteTable",
+      "Properties": {
+        "VpcId": { "Ref": "LabVpc" },
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "PublicInternetRoute": {
+      "Type": "AWS::EC2::Route",
+      "DependsOn": "InternetGatewayAttachment",
+      "Properties": {
+        "DestinationCidrBlock": "0.0.0.0/0",
+        "GatewayId": { "Ref": "InternetGateway" },
+        "RouteTableId": { "Ref": "PublicRouteTable" }
+      }
+    },
+    "RunnerRouteAssociation": {
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+      "Properties": {
+        "RouteTableId": { "Ref": "PublicRouteTable" },
+        "SubnetId": { "Ref": "RunnerSubnet" }
+      }
+    },
+    "DatabaseSubnetA": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": {
+        "AvailabilityZone": { "Ref": "AvailabilityZoneA" },
+        "CidrBlock": { "Ref": "DatabaseSubnetACidr" },
+        "MapPublicIpOnLaunch": false,
+        "VpcId": { "Ref": "LabVpc" },
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "DatabaseSubnetB": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": {
+        "AvailabilityZone": { "Ref": "AvailabilityZoneB" },
+        "CidrBlock": { "Ref": "DatabaseSubnetBCidr" },
+        "MapPublicIpOnLaunch": false,
+        "VpcId": { "Ref": "LabVpc" },
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "DatabaseSubnetGroup": {
+      "Type": "AWS::RDS::DBSubnetGroup",
+      "Properties": {
+        "DBSubnetGroupDescription": "Two private subnets for the lab database compute",
+        "SubnetIds": [{ "Ref": "DatabaseSubnetA" }, { "Ref": "DatabaseSubnetB" }],
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "DatabaseSecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "PostgreSQL traffic from the lab runner",
+        "VpcId": { "Ref": "LabVpc" },
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "RunnerSecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Outbound HTTPS and PostgreSQL for the lab runner",
+        "VpcId": { "Ref": "LabVpc" },
+        "SecurityGroupEgress": [
+          { "IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "CidrIp": "0.0.0.0/0" },
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 5432,
+            "ToPort": 5432,
+            "DestinationSecurityGroupId": { "Ref": "DatabaseSecurityGroup" }
+          }
+        ],
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "DatabaseIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": { "Ref": "DatabaseSecurityGroup" },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432,
+        "SourceSecurityGroupId": { "Ref": "RunnerSecurityGroup" }
+      }
+    },
+    "TransportBucket": {
+      "Type": "AWS::S3::Bucket",
+      "DeletionPolicy": "Delete",
+      "UpdateReplacePolicy": "Delete",
+      "Properties": {
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [{ "ServerSideEncryptionByDefault": { "SSEAlgorithm": "AES256" } }]
+        },
+        "OwnershipControls": { "Rules": [{ "ObjectOwnership": "BucketOwnerEnforced" }] },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "PostgreSql": {
+      "Type": "AWS::RDS::DBInstance",
+      "DeletionPolicy": "Delete",
+      "UpdateReplacePolicy": "Delete",
+      "Properties": {
+        "Engine": "postgres",
+        "EngineVersion": { "Ref": "RdsEngineVersion" },
+        "AutoMinorVersionUpgrade": false,
+        "DBInstanceClass": { "Ref": "DatabaseInstanceClass" },
+        "DBName": "checkout",
+        "MasterUsername": "labadmin",
+        "ManageMasterUserPassword": true,
+        "DBSubnetGroupName": { "Ref": "DatabaseSubnetGroup" },
+        "VPCSecurityGroups": [{ "Ref": "DatabaseSecurityGroup" }],
+        "Port": "5432",
+        "PubliclyAccessible": false,
+        "MultiAZ": true,
+        "AllocatedStorage": "30",
+        "StorageType": "gp3",
+        "StorageEncrypted": true,
+        "BackupRetentionPeriod": 1,
+        "DeleteAutomatedBackups": true,
+        "DeletionProtection": false,
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "Aurora": {
+      "Type": "AWS::RDS::DBCluster",
+      "DeletionPolicy": "Delete",
+      "UpdateReplacePolicy": "Delete",
+      "Properties": {
+        "Engine": "aurora-postgresql",
+        "EngineMode": "provisioned",
+        "EngineVersion": { "Ref": "AuroraEngineVersion" },
+        "StorageType": "aurora",
+        "DatabaseName": "checkout",
+        "MasterUsername": "labadmin",
+        "ManageMasterUserPassword": true,
+        "DBSubnetGroupName": { "Ref": "DatabaseSubnetGroup" },
+        "VpcSecurityGroupIds": [{ "Ref": "DatabaseSecurityGroup" }],
+        "Port": 5432,
+        "StorageEncrypted": true,
+        "BackupRetentionPeriod": 1,
+        "DeleteAutomatedBackups": true,
+        "DeletionProtection": false,
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "AuroraWriter": {
+      "Type": "AWS::RDS::DBInstance",
+      "DeletionPolicy": "Delete",
+      "UpdateReplacePolicy": "Delete",
+      "Properties": {
+        "Engine": "aurora-postgresql",
+        "DBClusterIdentifier": { "Ref": "Aurora" },
+        "DBInstanceClass": { "Ref": "DatabaseInstanceClass" },
+        "AvailabilityZone": { "Ref": "AvailabilityZoneA" },
+        "DBSubnetGroupName": { "Ref": "DatabaseSubnetGroup" },
+        "PubliclyAccessible": false,
+        "AutoMinorVersionUpgrade": false,
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "AuroraReader": {
+      "Type": "AWS::RDS::DBInstance",
+      "DependsOn": "AuroraWriter",
+      "DeletionPolicy": "Delete",
+      "UpdateReplacePolicy": "Delete",
+      "Properties": {
+        "Engine": "aurora-postgresql",
+        "DBClusterIdentifier": { "Ref": "Aurora" },
+        "DBInstanceClass": { "Ref": "DatabaseInstanceClass" },
+        "AvailabilityZone": { "Ref": "AvailabilityZoneB" },
+        "DBSubnetGroupName": { "Ref": "DatabaseSubnetGroup" },
+        "PubliclyAccessible": false,
+        "AutoMinorVersionUpgrade": false,
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "RunnerRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [{ "Effect": "Allow", "Principal": { "Service": "ec2.amazonaws.com" }, "Action": "sts:AssumeRole" }]
+        },
+        "Policies": [
+          {
+            "PolicyName": "SsmCommandTransport",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": ["ssm:UpdateInstanceInformation", "ssm:ListInstanceAssociations"],
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": ["ssm:GetDocument", "ssm:DescribeDocument"],
+                  "Resource": { "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript" }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssmmessages:CreateControlChannel",
+                    "ssmmessages:CreateDataChannel",
+                    "ssmmessages:OpenControlChannel",
+                    "ssmmessages:OpenDataChannel"
+                  ],
+                  "Resource": "*"
+                }
+              ]
+            }
+          }
+        ],
+        "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+      }
+    },
+    "RunnerDataPolicy": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "Roles": [{ "Ref": "RunnerRole" }],
+        "PolicyName": "LabObjectsAndManagedSecrets",
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"],
+              "Resource": { "Fn::Sub": "${TransportBucket.Arn}/*" }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "secretsmanager:GetSecretValue",
+              "Resource": [
+                { "Fn::GetAtt": ["PostgreSql", "MasterUserSecret.SecretArn"] },
+                { "Fn::GetAtt": ["Aurora", "MasterUserSecret.SecretArn"] }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "RunnerProfile": {
+      "Type": "AWS::IAM::InstanceProfile",
+      "Properties": { "Roles": [{ "Ref": "RunnerRole" }] }
+    },
+    "RunnerLaunchTemplate": {
+      "Type": "AWS::EC2::LaunchTemplate",
+      "Properties": {
+        "TagSpecifications": [
+          {
+            "ResourceType": "launch-template",
+            "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+          }
+        ],
+        "LaunchTemplateData": {
+          "ImageId": { "Fn::If": ["UsePublicAmiParameter", { "Ref": "RunnerAmiParameter" }, { "Ref": "RunnerAmiId" }] },
+          "InstanceType": { "Ref": "RunnerInstanceType" },
+          "IamInstanceProfile": { "Arn": { "Fn::GetAtt": ["RunnerProfile", "Arn"] } },
+          "MetadataOptions": { "HttpEndpoint": "enabled", "HttpTokens": "required", "HttpPutResponseHopLimit": 1 },
+          "BlockDeviceMappings": [
+            {
+              "DeviceName": "/dev/xvda",
+              "Ebs": { "DeleteOnTermination": true, "Encrypted": true, "VolumeSize": 12, "VolumeType": "gp3" }
+            }
+          ],
+          "NetworkInterfaces": [
+            {
+              "AssociatePublicIpAddress": true,
+              "DeleteOnTermination": true,
+              "DeviceIndex": 0,
+              "Groups": [{ "Ref": "RunnerSecurityGroup" }],
+              "SubnetId": { "Ref": "RunnerSubnet" }
+            }
+          ],
+          "TagSpecifications": [
+            {
+              "ResourceType": "instance",
+              "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+            },
+            {
+              "ResourceType": "volume",
+              "Tags": [{ "Key": "LabStack", "Value": { "Ref": "AWS::StackName" } }]
+            }
+          ]
+        }
+      }
+    },
+    "RunnerInstance": {
+      "Type": "AWS::EC2::Instance",
+      "DependsOn": ["PublicInternetRoute", "RunnerRouteAssociation", "RunnerDataPolicy", "DatabaseIngress"],
+      "Properties": {
+        "LaunchTemplate": {
+          "LaunchTemplateId": { "Ref": "RunnerLaunchTemplate" },
+          "Version": { "Fn::GetAtt": ["RunnerLaunchTemplate", "LatestVersionNumber"] }
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "Region": { "Value": { "Ref": "AWS::Region" } },
+    "Vpc": { "Value": { "Ref": "LabVpc" } },
+    "DatabaseSubnetGroup": { "Value": { "Ref": "DatabaseSubnetGroup" } },
+    "AvailabilityZoneA": { "Value": { "Ref": "AvailabilityZoneA" } },
+    "AvailabilityZoneB": { "Value": { "Ref": "AvailabilityZoneB" } },
+    "Runner": { "Value": { "Ref": "RunnerInstance" } },
+    "RunnerAmi": { "Value": { "Fn::If": ["UsePublicAmiParameter", { "Ref": "RunnerAmiParameter" }, { "Ref": "RunnerAmiId" }] } },
+    "Bucket": { "Value": { "Ref": "TransportBucket" } },
+    "RdsId": { "Value": { "Ref": "PostgreSql" } },
+    "RdsEndpoint": { "Value": { "Fn::GetAtt": ["PostgreSql", "Endpoint.Address"] } },
+    "RdsSecretArn": { "Value": { "Fn::GetAtt": ["PostgreSql", "MasterUserSecret.SecretArn"] } },
+    "ClusterId": { "Value": { "Ref": "Aurora" } },
+    "AuroraWriterEndpoint": { "Value": { "Fn::GetAtt": ["Aurora", "Endpoint.Address"] } },
+    "AuroraReaderEndpoint": { "Value": { "Fn::GetAtt": ["Aurora", "ReadEndpoint.Address"] } },
+    "AuroraSecretArn": { "Value": { "Fn::GetAtt": ["Aurora", "MasterUserSecret.SecretArn"] } },
+    "AuroraWriterId": {
+      "Description": "Instance created first and expected to hold the initial writer role",
+      "Value": { "Ref": "AuroraWriter" }
+    },
+    "AuroraReaderId": {
+      "Description": "Instance created second and expected to hold the initial reader role",
+      "Value": { "Ref": "AuroraReader" }
+    }
+  }
+}
