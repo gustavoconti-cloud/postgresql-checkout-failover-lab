@@ -1,0 +1,14 @@
+region,service,sku,description,unit,usd_per_unit,source
+us-east-1,AmazonRDS,KCDKC3Q4QN7WUZWA,PostgreSQL db.r6g.large Multi-AZ DB instance with synchronous standby,hour,0.45,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/20261120224619/us-east-1/index.json
+us-east-1,AmazonRDS,J7S7KD4WFDNQWKNX,Multi-AZ gp3 allocated storage,GB-month,0.23,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/20261120224619/us-east-1/index.json
+us-east-1,AmazonRDS,4U9P9G87PY8QVQH5,Aurora PostgreSQL Standard db.r6g.large per member,hour,0.26,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/20261120224619/us-east-1/index.json
+us-east-1,AmazonRDS,7GYUVAA992PFJPCB,Aurora Standard shared volume used,GB-month,0.10,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/20261120224619/us-east-1/index.json
+us-east-1,AmazonRDS,7JDSZP38DMKT9B86,Aurora Standard billed storage I/O,operation,0.0000002,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/20261120224619/us-east-1/index.json
+us-east-1,AmazonEC2,QA3NBPZEQKZ2K9AR,Linux t3.small on demand,hour,0.0208,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261123171005/us-east-1/index.csv
+us-east-1,AmazonEC2,JG3KUJMBRGHV3N8G,EBS gp3 provisioned,GB-month,0.08,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261123171005/us-east-1/index.csv
+us-east-1,AmazonVPC,4GQUNXTFWVSGPUZK,Public IPv4 in use,hour,0.005,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/20261123222247/us-east-1/index.csv
+us-east-1,AWSSecretsManager,BJ3PQ9BYGU6P632F,Managed secret,secret-month,0.40,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSSecretsManager/20261111195606/us-east-1/index.csv
+us-east-1,AWSSecretsManager,4MDZ5VNEJPMUTG9B,Secrets Manager API call,call,0.000005,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSSecretsManager/20261111195606/us-east-1/index.csv
+us-east-1,AmazonS3,WP9ANXZGBYYSGJEA,S3 Standard first storage tier,GB-month,0.023,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/20261121172919/us-east-1/index.json
+us-east-1,AmazonS3,E9YHNFENF4XQBZR6,S3 Standard PUT or LIST,request,0.000005,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/20261121172919/us-east-1/index.json
+us-east-1,AmazonS3,ZWQ6Q48CRJXX4FXE,S3 Standard GET,request,0.0000004,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/20261121172919/us-east-1/index.json
